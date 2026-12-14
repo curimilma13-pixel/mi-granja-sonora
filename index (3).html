@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Mi granja sonora</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;800&display=swap">
+<style>
+/* Layout: barra del adulto arriba, escenario con 2-4 botones gigantes */
+:root{--bg:#eaf5ee;--fg:#14322a;--card:#ffffff;--line:#1f6b52;--focus:#d9480f;--soft:#cfe9da}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f201b;--fg:#eef8f2;--card:#1a342c;--line:#7fd0ae;--focus:#ffb020;--soft:#24463b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f201b;--fg:#eef8f2;--card:#1a342c;--line:#7fd0ae;--focus:#ffb020;--soft:#24463b;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:Nunito,system-ui,sans-serif;font-size:18px}
+main{max-width:860px;margin:auto;padding-block:16px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1{font:800 clamp(2rem,7vw,3.2rem)/1.1 'Baloo 2',system-ui,sans-serif;margin:0;text-align:center}
+.adult{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:center;background:var(--soft);border-radius:14px;padding:12px;font-size:15px}
+select{font:inherit;padding:8px;border-radius:8px;background:var(--card);color:var(--fg);border:2px solid var(--line)}
+#msg{text-align:center;font:700 clamp(1.4rem,5vw,2rem)/1.3 'Baloo 2',system-ui,sans-serif;min-height:2.6em;margin:0}
+#stage{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.t{position:relative;overflow:hidden;min-height:140px;border:5px solid var(--line);border-radius:28px;background:var(--card);color:var(--fg);font:800 1.6rem 'Baloo 2',system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:manipulation;user-select:none}
+.t .e{font-size:clamp(3.5rem,14vw,6rem);line-height:1.1}
+.t:focus-visible,.t.scan{outline:10px solid var(--focus);outline-offset:4px}
+.t.dwell::after{content:"";position:absolute;left:0;bottom:0;height:16px;background:var(--focus);animation:fill 1.5s linear forwards}
+@keyframes fill{from{width:0}to{width:100%}}
+.wide{grid-column:1/-1;min-height:76px;flex-direction:row;gap:14px}.wide .e{font-size:2.2rem}
+.group{grid-column:1/-1;text-align:center;font-size:clamp(3rem,16vw,5.5rem);letter-spacing:.15em}
+.group~.t:not(.wide){font-size:3rem}
+@media (min-width:600px){#stage{grid-template-columns:repeat(12,1fr)}.t{grid-column:span 6}.group~.t:not(.wide){grid-column:span 4}.wide,.group{grid-column:1/-1}}
+#stars{text-align:center;font-size:2rem;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+<h1>Mi granja sonora</h1>
+<div class="adult">
+<label>Forma de jugar <select id="mode"><option value="touch">Tocar o hacer clic</option><option value="dwell">Dejar el puntero encima</option><option value="scan">Un solo botón (barrido)</option></select></label>
+<label>Velocidad del barrido <select id="speed"><option value="3500">Lenta</option><option value="2500">Media</option><option value="1600">Rápida</option></select></label>
+<label><input type="checkbox" id="voice" checked> Voz</label>
+</div>
+<p id="msg" aria-live="polite"></p>
+<div id="stage"></div>
+<div id="stars" aria-label="Estrellas ganadas"></div>
+</main>
+<script>
+const A=[["🐮","La vaca","muu","La vaca nos da leche."],["🐶","El perro","guau","El perro cuida la casa."],["🐱","El gato","miau","Al gato le gusta dormir."],["🦆","El pato","cuac","El pato nada en el agua."],["🐑","La oveja","bee","La oveja nos da lana."],["🐷","El cerdo","oinc","Al cerdo le gusta el lodo."],["🐴","El caballo","iii","El caballo corre muy rápido."],["🐔","La gallina","cocorocó","La gallina pone huevos."],["🐸","La rana","croac","La rana da saltos."],["🐤","El pollito","pío","El pollito es un bebé de la gallina."]];
+const mix=l=>[...l].sort(()=>Math.random()-.5);
+const $=id=>document.getElementById(id);
+let last=0,scanI=-1,scanT,dwellT,next,target,queue=[],question="",stars=0,busy=false;
+function say(text){$("msg").textContent=text;try{speechSynthesis.cancel();if($("voice").checked){const u=new SpeechSynthesisUtterance(text);u.lang="es-ES";u.rate=.85;speechSynthesis.speak(u)}}catch(e){}}
+function btn(icon,label,fn,wide){const b=document.createElement("button");b.className="t"+(wide?" wide":"");b.innerHTML=(icon?'<span class="e" aria-hidden="true">'+icon+'</span>':"")+"<span>"+label+"</span>";
+ b.onclick=()=>{const n=Date.now();if(n-last<900)return;last=n;fn()};
+ b.onpointerenter=()=>{if($("mode").value!=="dwell")return;b.classList.add("dwell");dwellT=setTimeout(()=>{b.classList.remove("dwell");b.click()},1500)};
+ b.onpointerleave=()=>{clearTimeout(dwellT);b.classList.remove("dwell")};
+ $("stage").append(b);return b}
+function screen(){clearTimeout(next);clearTimeout(dwellT);busy=false;$("stage").innerHTML="";scanI=-1}
+function home(){screen();$("stars").textContent="";say("¿Qué quieres hacer?");btn("👂","Conocer",learn);btn("⭐","Sonidos",()=>game(sound));btn("🔢","Contar",()=>game(count),true)}
+function learn(p){p=p||0;screen();say("Elige un animal");A.slice(p*4,p*4+4).forEach(a=>btn(a[0],a[1],()=>say(a[1]+" dice "+a[2]+". "+a[3])));btn("➡️","Más animales",()=>learn((p+1)%Math.ceil(A.length/4)),true);btn("","Volver al inicio",()=>home(),true)}
+function game(round){queue=mix(A).slice(0,5);stars=0;$("stars").textContent="";round()}
+function extras(){btn("🔁","Repetir pregunta",ask,true);btn("","Volver al inicio",()=>home(),true)}
+function sound(){screen();const t=queue.pop();question="¿Quién dice "+t[2]+"?";
+ mix([t,...mix(A.filter(a=>a!==t)).slice(0,3)]).forEach(a=>btn(a[0],a[1],()=>answer(a===t,"¡Muy bien! "+t[1]+" dice "+t[2]+".","Ese es "+a[1].toLowerCase()+".",sound)));extras();ask();scan()}
+function count(){screen();const t=queue.pop(),n=1+Math.floor(Math.random()*3);question="¿Cuántos animales hay?";
+ const d=document.createElement("div");d.className="group";d.setAttribute("role","img");d.setAttribute("aria-label",t[1]+", "+n);d.textContent=t[0].repeat(n);$("stage").append(d);
+ [1,2,3].forEach(k=>btn("",String(k),()=>answer(k===n,"¡Muy bien! Hay "+k+".","Contemos otra vez.",count)));extras();ask();scan()}
+function ask(){if(!busy)say(question)}
+function answer(ok,good,bad,round){if(busy)return;if(!ok){say(bad+" Probemos otra vez. "+question);return}
+ busy=true;stars++;$("stars").textContent="⭐".repeat(stars);say(good);
+ next=setTimeout(()=>{if(queue.length)round();else{screen();say("¡Lo lograste! Ganaste cinco estrellas");btn("⭐","Jugar otra vez",()=>game(round));btn("🏠","Inicio",()=>home());scan()}},3500)}
+function scan(){clearInterval(scanT);document.querySelectorAll(".scan").forEach(e=>e.classList.remove("scan"));scanI=-1;if($("mode").value!=="scan")return;
+ scanT=setInterval(()=>{const l=[...document.querySelectorAll(".t")];l.forEach(e=>e.classList.remove("scan"));scanI=(scanI+1)%l.length;l[scanI].classList.add("scan");l[scanI].scrollIntoView({block:"nearest"})},+$("speed").value)}
+function pick(){const e=document.querySelector(".t.scan");if(e){e.click();scan()}}
+$("mode").onchange=e=>{e.target.blur();scan();if($("mode").value==="scan")say("Presiona cuando se marque lo que quieres")};
+$("speed").onchange=scan;
+document.addEventListener("click",e=>{if($("mode").value==="scan"&&e.isTrusted&&!e.target.closest(".adult")){e.stopPropagation();e.preventDefault();pick()}},true);
+document.addEventListener("keydown",e=>{if($("mode").value==="scan"&&(e.key===" "||e.key==="Enter")&&!e.target.closest(".adult")){e.preventDefault();if(!e.repeat)pick()}});
+home();
+</script>
+</body>
+</html>
